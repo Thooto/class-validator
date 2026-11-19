@@ -5,6 +5,15 @@ import { ValidationSchemaToMetadataTransformer } from '../validation-schema/Vali
 import { getGlobal } from '../utils';
 
 /**
+ * A registered validation target (class or schema name) with its registration rank and rules.
+ */
+interface RegisteredTarget {
+  target: any;
+  rank: number;
+  metadatas: ValidationMetadata[];
+}
+
+/**
  * Storage all metadatas.
  */
 export class MetadataStorage {
@@ -12,8 +21,13 @@ export class MetadataStorage {
   // Private properties
   // -------------------------------------------------------------------------
 
+  /** Written only by `addValidationMetadata`, which keeps the two target indexes below in sync. */
   private validationMetadatas: Map<any, ValidationMetadata[]> = new Map();
   private constraintMetadatas: Map<any, ConstraintMetadata[]> = new Map();
+  /** Indexable targets by prototype: the ancestors of a class lie along its prototype chain. */
+  private indexedTargetsByPrototype: Map<object, RegisteredTarget[]> = new Map();
+  /** The other targets (schema names, other functions), tested with `instanceof`. */
+  private otherTargets: RegisteredTarget[] = [];
 
   get hasValidationMetaData(): boolean {
     return !!this.validationMetadatas.size;
@@ -40,7 +54,9 @@ export class MetadataStorage {
     if (existingMetadata) {
       existingMetadata.push(metadata);
     } else {
-      this.validationMetadatas.set(metadata.target, [metadata]);
+      const metadatas = [metadata];
+      this.validationMetadatas.set(metadata.target, metadatas);
+      this.registerTarget({ target: metadata.target, rank: this.validationMetadatas.size, metadatas });
     }
   }
 
@@ -115,11 +131,9 @@ export class MetadataStorage {
     });
 
     // get metadatas for inherited classes
-    const filteredForInheritedMetadatasSearch = [];
-    for (const [key, value] of this.validationMetadatas.entries()) {
-      if (targetConstructor.prototype instanceof key) {
-        filteredForInheritedMetadatasSearch.push(...value);
-      }
+    const filteredForInheritedMetadatasSearch: ValidationMetadata[] = [];
+    for (const inheritedTarget of this.getInheritedTargets(targetConstructor)) {
+      filteredForInheritedMetadatasSearch.push(...inheritedTarget.metadatas);
     }
     const inheritedMetadatas = filteredForInheritedMetadatasSearch.filter(metadata => {
       // if target is a string it's means we validate against a schema, and there is no inheritance support for schemas
@@ -153,6 +167,58 @@ export class MetadataStorage {
    */
   getTargetValidatorConstraints(target: Function): ConstraintMetadata[] {
     return this.constraintMetadatas.get(target) || [];
+  }
+
+  // -------------------------------------------------------------------------
+  // Private Methods
+  // -------------------------------------------------------------------------
+
+  /**
+   * Indexes a target by its prototype when that prototype can never be replaced and `instanceof` has its
+   * default behaviour, as for ordinary classes: `instanceof` against it then amounts to finding it on a
+   * prototype chain. Decided once, at registration: a `Symbol.hasInstance` given to the target or its
+   * parents afterwards is not honoured.
+   */
+  private registerTarget(registeredTarget: RegisteredTarget): void {
+    const { target } = registeredTarget;
+    const prototypeDescriptor =
+      typeof target === 'function' ? Object.getOwnPropertyDescriptor(target, 'prototype') : undefined;
+    const isIndexable =
+      prototypeDescriptor !== undefined &&
+      !prototypeDescriptor.writable &&
+      !prototypeDescriptor.configurable &&
+      Object(prototypeDescriptor.value) === prototypeDescriptor.value &&
+      target[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance];
+    if (!isIndexable) {
+      this.otherTargets.push(registeredTarget);
+      return;
+    }
+
+    const targetsSharingPrototype = this.indexedTargetsByPrototype.get(prototypeDescriptor.value);
+    if (targetsSharingPrototype) targetsSharingPrototype.push(registeredTarget);
+    else this.indexedTargetsByPrototype.set(prototypeDescriptor.value, [registeredTarget]);
+  }
+
+  /**
+   * Registered targets for which `targetConstructor.prototype instanceof target` holds, in registration order:
+   * indexed targets are found along the prototype chain, the other targets are tested one by one.
+   */
+  private getInheritedTargets(targetConstructor: Function): RegisteredTarget[] {
+    // with nothing registered there is nothing to inherit (`targetConstructor` may even be undefined)
+    if (!this.validationMetadatas.size) return [];
+
+    const targetPrototype = targetConstructor.prototype;
+    const inheritedTargets = this.otherTargets.filter(({ target }) => targetPrototype instanceof target);
+    // a primitive is an instance of nothing
+    if (Object(targetPrototype) === targetPrototype) {
+      let prototype = Object.getPrototypeOf(targetPrototype);
+      while (prototype !== null) {
+        const indexedTargets = this.indexedTargetsByPrototype.get(prototype);
+        if (indexedTargets) inheritedTargets.push(...indexedTargets);
+        prototype = Object.getPrototypeOf(prototype);
+      }
+    }
+    return inheritedTargets.sort((a, b) => a.rank - b.rank);
   }
 }
 
