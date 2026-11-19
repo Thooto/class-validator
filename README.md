@@ -1,5 +1,13 @@
 # class-validator
 
+> **@thooto/class-validator** is class-validator 0.14.1 with a single change: the rules a class inherits are looked up
+> along its prototype chain instead of across every registered class, so validating many nested objects no longer
+> slows down as the application registers more classes. To use it while keeping `import ... from 'class-validator'`:
+>
+> ```shell
+> npm install class-validator@npm:@thooto/class-validator@0.14.1
+> ```
+
 ![Build Status](https://github.com/typestack/class-validator/workflows/CI/badge.svg)
 [![codecov](https://codecov.io/gh/typestack/class-validator/branch/develop/graph/badge.svg)](https://codecov.io/gh/typestack/class-validator)
 [![npm version](https://badge.fury.io/js/class-validator.svg)](https://badge.fury.io/js/class-validator)

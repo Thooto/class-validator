@@ -1,7 +1,7 @@
 {
-  "name": "class-validator",
+  "name": "@thooto/class-validator",
   "version": "0.14.1",
-  "description": "Decorator-based property validation for classes.",
+  "description": "class-validator 0.14.1 whose inherited validation rules are looked up along the class's prototype chain instead of across every registered class.",
   "author": "TypeStack contributors",
   "license": "MIT",
   "sideEffects": false,
@@ -11,7 +11,7 @@
   "typings": "./types/index.d.ts",
   "repository": {
     "type": "git",
-    "url": "https://github.com/typestack/class-validator.git"
+    "url": "https://github.com/Thooto/class-validator.git"
   },
   "tags": [
     "validator",
