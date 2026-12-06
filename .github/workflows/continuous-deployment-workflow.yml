@@ -52,6 +52,5 @@ jobs:
         with:
           node-version: '24.22.1'
           registry-url: https://registry.npmjs.org
+      # Trusted publishing: npm authenticates this job through its GitHub OIDC token, no npm token is stored.
       - run: npm publish ./*.tgz --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
